@@ -130,10 +130,8 @@
   <h1>📚 資格学習アプリ</h1>
   <nav>
     <button data-view="dashboard" class="active">ダッシュボード</button>
-    <button data-view="exams">資格管理</button>
-    <button data-view="quiz">演習</button>
+    <button data-view="quiz">問題を解く</button>
     <button data-view="mock">模擬試験</button>
-    <button data-view="manage">問題管理</button>
     <button data-view="stats">成績</button>
   </nav>
 </header>
@@ -1104,7 +1102,7 @@ function renderDashboard(){
   const countdownWrap = document.getElementById('dash-countdown-wrap');
   const upcoming = exams.filter(e=>e.examDate).sort((a,b)=>a.examDate.localeCompare(b.examDate));
   if(upcoming.length===0){
-    countdownWrap.innerHTML = '<h3 style="margin-top:0;">受験予定</h3><p class="muted">「資格管理」から受験日を設定すると、ここにカウントダウンが表示されます。</p>';
+    countdownWrap.innerHTML = '<h3 style="margin-top:0;">受験予定</h3><p class="muted">受験日が決まったら教えてください。ここにカウントダウンを表示します。</p>';
   } else {
     countdownWrap.innerHTML = '<h3 style="margin-top:0;">受験予定</h3>' + upcoming.map(e=>{
       const diff = daysBetween(todayStr(), e.examDate);
