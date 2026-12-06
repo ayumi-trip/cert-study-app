@@ -699,11 +699,8 @@ function getOrCreateExamByName(name){
   }
   return e;
 }
-document.getElementById('import-btn').addEventListener('click', ()=>{
-  let data;
-  try{ data = JSON.parse(document.getElementById('import-area').value); }
-  catch(e){ toast('JSONの形式が正しくありません'); return; }
-  if(!Array.isArray(data)){ toast('配列形式で入力してください'); return; }
+function importQuestionsArray(data){
+  if(!Array.isArray(data)) return 0;
   let added = 0;
   data.forEach(item=>{
     if(!item.exam || !item.question || !Array.isArray(item.choices) || item.choices.length<2) return;
@@ -721,6 +718,14 @@ document.getElementById('import-btn').addEventListener('click', ()=>{
     });
     added++;
   });
+  return added;
+}
+document.getElementById('import-btn').addEventListener('click', ()=>{
+  let data;
+  try{ data = JSON.parse(document.getElementById('import-area').value); }
+  catch(e){ toast('JSONの形式が正しくありません'); return; }
+  if(!Array.isArray(data)){ toast('配列形式で入力してください'); return; }
+  const added = importQuestionsArray(data);
   saveAll();
   refreshExamSelectEls();
   toast(`${added}問をインポートしました`);
@@ -1209,6 +1214,33 @@ const SAMPLE_QUESTIONS = [
 /* ============ INIT ============ */
 refreshExamSelectEls();
 renderDashboard();
+
+/* ============ AUTO-SEED BUNDLED PAST EXAM DATA ============ */
+const BUNDLED_QUESTION_FILES = [
+  'ip_r06_questions.json',
+  'ip_r05_questions.json',
+  'ip_r04_questions.json',
+  'ip_r03_questions.json'
+];
+async function autoSeedBundledData(){
+  if(questions.length > 0) return; // only seed an empty app (first visit, or after "全データを削除")
+  let totalAdded = 0;
+  for(const file of BUNDLED_QUESTION_FILES){
+    try{
+      const res = await fetch(file);
+      if(!res.ok) continue;
+      const data = await res.json();
+      totalAdded += importQuestionsArray(data);
+    }catch(e){ /* file missing or network issue: skip silently */ }
+  }
+  if(totalAdded > 0){
+    saveAll();
+    refreshExamSelectEls();
+    renderDashboard();
+    toast(`過去問 ${totalAdded}問を読み込みました`);
+  }
+}
+autoSeedBundledData();
 
 /* ============ PWA: SERVICE WORKER ============ */
 if('serviceWorker' in navigator){

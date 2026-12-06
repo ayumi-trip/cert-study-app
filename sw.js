@@ -1,10 +1,14 @@
-const CACHE_NAME = 'cert-study-app-v1';
+const CACHE_NAME = 'cert-study-app-v2';
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './icons/icon-192.png',
-  './icons/icon-512.png'
+  './icons/icon-512.png',
+  './ip_r06_questions.json',
+  './ip_r05_questions.json',
+  './ip_r04_questions.json',
+  './ip_r03_questions.json'
 ];
 
 self.addEventListener('install', (event) => {
