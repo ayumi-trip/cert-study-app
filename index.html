@@ -127,10 +127,9 @@
 <body>
 
 <header>
-  <h1>📚 資格学習アプリ</h1>
+  <h1 id="app-home-btn" style="cursor:pointer;">📚 資格学習アプリ</h1>
   <nav>
-    <button data-view="dashboard" class="active">ダッシュボード</button>
-    <button data-view="quiz">問題を解く</button>
+    <button data-view="quiz" class="active">問題を解く</button>
     <button data-view="mock">模擬試験</button>
     <button data-view="stats">成績</button>
   </nav>
@@ -139,7 +138,7 @@
 <main>
 
   <!-- DASHBOARD -->
-  <section id="view-dashboard">
+  <section id="view-dashboard" class="hidden">
     <div class="card" id="dash-countdown-wrap"></div>
     <div class="card">
       <h3 style="margin-top:0;">今日の学習</h3>
@@ -189,23 +188,26 @@
   </section>
 
   <!-- QUIZ -->
-  <section id="view-quiz" class="hidden">
+  <section id="view-quiz">
     <div class="card" id="quiz-setup">
-      <div class="filters">
-        <select id="quiz-exam"><option value="">全ての資格</option></select>
-        <select id="quiz-year"><option value="">全ての年度</option></select>
-        <select id="quiz-category"><option value="">全ての分野</option></select>
-        <select id="quiz-mode">
-          <option value="all">全問からランダム</option>
-          <option value="wrong">間違えた問題を優先</option>
-          <option value="unseen">未回答の問題優先</option>
-          <option value="due">復習期限が来た問題のみ</option>
-          <option value="favorite">お気に入りのみ</option>
-        </select>
-        <input type="text" id="quiz-count" placeholder="出題数（空欄で全問）" />
-      </div>
-      <button class="btn" id="start-quiz-btn">クイズ開始</button>
-      <p class="muted" id="quiz-pool-info" style="margin-top:10px;"></p>
+      <h3 style="margin-top:0;">資格を選んで解く</h3>
+      <label>出題数</label>
+      <input type="text" id="quiz-session-count" value="20" placeholder="20" />
+      <div id="exam-quiz-list" style="margin-top:16px;"></div>
+      <!-- internal controls used by the quiz engine; not shown to the user -->
+      <select id="quiz-exam" class="hidden"><option value="">全ての資格</option></select>
+      <select id="quiz-year" class="hidden"><option value="">全ての年度</option></select>
+      <select id="quiz-category" class="hidden"><option value="">全ての分野</option></select>
+      <select id="quiz-mode" class="hidden">
+        <option value="all">全問からランダム</option>
+        <option value="wrong">間違えた問題を優先</option>
+        <option value="unseen">未回答の問題優先</option>
+        <option value="due">復習期限が来た問題のみ</option>
+        <option value="favorite">お気に入りのみ</option>
+      </select>
+      <input type="text" id="quiz-count" class="hidden" />
+      <button class="btn hidden" id="start-quiz-btn">クイズ開始</button>
+      <p class="muted hidden" id="quiz-pool-info"></p>
     </div>
 
     <div class="card hidden" id="quiz-play">
@@ -244,11 +246,11 @@
       <div class="grid2">
         <div>
           <label>出題数</label>
-          <input type="number" id="mock-count" value="20" min="1" />
+          <input type="number" id="mock-count" value="100" min="1" />
         </div>
         <div>
           <label>制限時間（分）</label>
-          <input type="number" id="mock-time" value="30" min="1" />
+          <input type="number" id="mock-time" value="120" min="1" />
         </div>
       </div>
       <p class="muted" style="margin-top:10px;">模擬試験中は解説が表示されません。全問解答後にまとめて採点・見直しができます。</p>
@@ -448,13 +450,14 @@ function examName(id){
 document.querySelectorAll('nav button').forEach(btn=>{
   btn.addEventListener('click', ()=> switchView(btn.dataset.view));
 });
+document.getElementById('app-home-btn').addEventListener('click', ()=> switchView('dashboard'));
 function switchView(view){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active', b.dataset.view===view));
   document.querySelectorAll('main section').forEach(s=>s.classList.add('hidden'));
   document.getElementById('view-' + view).classList.remove('hidden');
   if(view === 'manage') renderManageList();
   if(view === 'stats') renderStats();
-  if(view === 'quiz'){ refreshQuizFilters(); updatePoolInfo(); }
+  if(view === 'quiz'){ refreshQuizFilters(); updatePoolInfo(); renderExamQuizList(); }
   if(view === 'exams') renderExamsList();
   if(view === 'mock') refreshMockExamSelect();
   if(view === 'dashboard') renderDashboard();
@@ -878,6 +881,64 @@ function updatePoolInfo(){
   document.getElementById('quiz-pool-info').textContent = pool.length ? `出題可能な問題: ${pool.length}問` : '条件に合う問題がありません。';
 }
 
+/* ============ SIMPLE EXAM LIST (quiz tab) ============ */
+function renderExamQuizList(){
+  const wrap = document.getElementById('exam-quiz-list');
+  if(exams.length===0){
+    wrap.innerHTML = '<p class="muted">問題がまだ登録されていません。</p>';
+    return;
+  }
+  wrap.innerHTML = exams.map(e=>{
+    const count = questions.filter(q=>q.examId===e.id).length;
+    return `
+      <div class="exam-card">
+        <div>
+          <strong>${escapeHtml(e.name)}</strong>
+          <div class="muted" style="margin-top:4px;">${count}問</div>
+        </div>
+        <div class="row">
+          <button class="btn small" onclick="startRandomQuizForExam('${e.id}')">ランダムに解く</button>
+          <button class="btn secondary small" onclick="startWeakCategoryQuiz('${e.id}')">苦手分野を復習</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+function startRandomQuizForExam(examId){
+  document.getElementById('quiz-exam').value = examId;
+  document.getElementById('quiz-year').value = '';
+  document.getElementById('quiz-category').value = '';
+  document.getElementById('quiz-mode').value = 'all';
+  const countRaw = document.getElementById('quiz-session-count').value.trim();
+  document.getElementById('quiz-count').value = countRaw;
+  document.getElementById('start-quiz-btn').click();
+}
+function startWeakCategoryQuiz(examId){
+  const countRaw = document.getElementById('quiz-session-count').value.trim();
+  const count = countRaw ? (parseInt(countRaw,10) || 20) : 20;
+  const catStats = {};
+  answerLog.filter(l=>l.examId===examId && l.category).forEach(l=>{
+    if(!catStats[l.category]) catStats[l.category] = {total:0, correct:0};
+    catStats[l.category].total++;
+    if(l.correct) catStats[l.category].correct++;
+  });
+  const weakCats = Object.keys(catStats).filter(cat=>catStats[cat].total>=2);
+  if(weakCats.length===0){
+    toast('まだ十分なデータがありません。まずはランダムに問題を解いてみましょう');
+    return;
+  }
+  const pool = questions.filter(q=>q.examId===examId && catStats[q.category] && catStats[q.category].total>=2);
+  const weighted = pool.map(q=>{
+    const s = catStats[q.category];
+    const rate = s.correct / s.total;
+    return {q, key: Math.random() * (1.05 - rate)};
+  });
+  weighted.sort((a,b)=>b.key-a.key);
+  const selected = weighted.slice(0, count).map(w=>w.q);
+  if(selected.length===0){ toast('出題できる問題がありません'); return; }
+  startCustomQuiz(shuffle(selected), '苦手分野の復習');
+}
+
 document.getElementById('start-quiz-btn').addEventListener('click', ()=>{
   const mode = document.getElementById('quiz-mode').value;
   const countRaw = document.getElementById('quiz-count').value.trim();
@@ -991,8 +1052,8 @@ function refreshMockExamSelect(){
 }
 document.getElementById('start-mock-btn').addEventListener('click', ()=>{
   const examId = document.getElementById('mock-exam').value;
-  const count = parseInt(document.getElementById('mock-count').value, 10) || 20;
-  const minutes = parseInt(document.getElementById('mock-time').value, 10) || 30;
+  const count = parseInt(document.getElementById('mock-count').value, 10) || 100;
+  const minutes = parseInt(document.getElementById('mock-time').value, 10) || 120;
   if(!examId){ toast('資格を選択してください'); return; }
   const pool = questions.filter(q=>q.examId===examId);
   if(pool.length===0){ toast('この資格の問題がありません'); return; }
@@ -1212,6 +1273,7 @@ const SAMPLE_QUESTIONS = [
 /* ============ INIT ============ */
 refreshExamSelectEls();
 renderDashboard();
+renderExamQuizList();
 
 /* ============ AUTO-SEED BUNDLED PAST EXAM DATA ============ */
 const BUNDLED_QUESTION_FILES = [
@@ -1235,6 +1297,7 @@ async function autoSeedBundledData(){
     saveAll();
     refreshExamSelectEls();
     renderDashboard();
+    renderExamQuizList();
     toast(`過去問 ${totalAdded}問を読み込みました`);
   }
 }
