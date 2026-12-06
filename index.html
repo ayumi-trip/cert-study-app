@@ -1303,10 +1303,42 @@ async function autoSeedBundledData(){
 }
 autoSeedBundledData();
 
-/* ============ PWA: SERVICE WORKER ============ */
+/* ============ PWA: SERVICE WORKER (with auto-update) ============ */
 if('serviceWorker' in navigator){
-  window.addEventListener('load', ()=>{
-    navigator.serviceWorker.register('sw.js').catch(()=>{});
+  window.addEventListener('load', async ()=>{
+    try{
+      const reg = await navigator.serviceWorker.register('sw.js');
+
+      // If a new SW is already waiting (e.g. install finished while app was closed), activate it now.
+      if(reg.waiting) reg.waiting.postMessage('SKIP_WAITING');
+
+      // Watch for a newly-found SW finishing installation; activate it immediately instead of
+      // waiting for all tabs to close (which may never happen for an installed PWA).
+      reg.addEventListener('updatefound', ()=>{
+        const newWorker = reg.installing;
+        if(!newWorker) return;
+        newWorker.addEventListener('statechange', ()=>{
+          if(newWorker.state === 'installed' && navigator.serviceWorker.controller){
+            newWorker.postMessage('SKIP_WAITING');
+          }
+        });
+      });
+
+      // Reload once the new SW takes control, so the fresh page/assets are actually shown.
+      let reloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', ()=>{
+        if(reloaded) return;
+        reloaded = true;
+        window.location.reload();
+      });
+
+      // Actively ask the browser to check for a new sw.js right now (on open) and whenever
+      // the app comes back to the foreground, instead of waiting for the browser's own timer.
+      reg.update().catch(()=>{});
+      document.addEventListener('visibilitychange', ()=>{
+        if(document.visibilityState === 'visible') reg.update().catch(()=>{});
+      });
+    }catch(e){ /* registration failed: app still works without offline support */ }
   });
 }
 </script>
