@@ -1283,22 +1283,68 @@ const BUNDLED_QUESTION_FILES = [
   'ip_r03_questions.json'
 ];
 async function autoSeedBundledData(){
-  if(questions.length > 0) return; // only seed an empty app (first visit, or after "全データを削除")
+  const isFirstVisit = questions.length === 0;
   let totalAdded = 0;
+  let explanationsFilled = 0;
+
   for(const file of BUNDLED_QUESTION_FILES){
     try{
       const res = await fetch(file);
       if(!res.ok) continue;
       const data = await res.json();
-      totalAdded += importQuestionsArray(data);
+
+      if(isFirstVisit){
+        totalAdded += importQuestionsArray(data);
+        continue;
+      }
+
+      // App already has data (e.g. seeded before explanations were added to the
+      // bundled files). Backfill missing explanations onto existing questions by
+      // matching on exam+year+question text, and add any bundled questions that
+      // aren't present locally yet (so future additions reach existing installs
+      // without wiping anyone's progress/favorites/stats).
+      if(!Array.isArray(data)) continue;
+      data.forEach(item=>{
+        if(!item.exam || !item.question || !Array.isArray(item.choices)) return;
+        const match = questions.find(q=>
+          q.question === item.question &&
+          (q.year||'') === (item.year||'') &&
+          examName(q.examId) === item.exam
+        );
+        if(match){
+          if(!match.explanation && item.explanation){
+            match.explanation = item.explanation;
+            explanationsFilled++;
+          }
+        } else {
+          const exam = getOrCreateExamByName(String(item.exam));
+          questions.push({
+            id: uid(), examId: exam.id,
+            year: item.year ? String(item.year) : '',
+            category: item.category ? String(item.category) : '',
+            imageUrl: item.imageUrl ? String(item.imageUrl) : '',
+            question: String(item.question),
+            choices: item.choices.map(String),
+            answer: Number.isInteger(item.answer) ? item.answer : 0,
+            explanation: item.explanation ? String(item.explanation) : '',
+            favorite:false
+          });
+          totalAdded++;
+        }
+      });
     }catch(e){ /* file missing or network issue: skip silently */ }
   }
-  if(totalAdded > 0){
+
+  if(totalAdded > 0 || explanationsFilled > 0){
     saveAll();
     refreshExamSelectEls();
     renderDashboard();
     renderExamQuizList();
-    toast(`過去問 ${totalAdded}問を読み込みました`);
+    if(isFirstVisit){
+      toast(`過去問 ${totalAdded}問を読み込みました`);
+    } else if(explanationsFilled > 0 || totalAdded > 0){
+      toast(`データを更新しました（解説 ${explanationsFilled}件、新規問題 ${totalAdded}問）`);
+    }
   }
 }
 autoSeedBundledData();
